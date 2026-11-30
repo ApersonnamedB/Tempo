@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A minimalist page for daily reminders and goals with deadlines.">
+<style>
+:root { color-scheme: light; }
+body { margin: 0; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+<title>Tempo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@400;500;600&display=swap">
+<style>
+/* Layout: one narrow column. Today's activities on top, goals with countdowns below. Lots of air, one accent. */
+:root {
+  --bg: #f5f6f6;
+  --surface: #ffffff;
+  --fg: #151a1c;
+  --muted: #6b7478;
+  --line: #e1e5e6;
+  --accent: #2c6b5c;
+  --accent-soft: #e3efec;
+  --alert: #b4532a;
+  --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101415; --surface: #171d1f; --fg: #e8ecec; --muted: #8b9598;
+    --line: #262e30; --accent: #6cc2ad; --accent-soft: #1c2c29; --alert: #e0875e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101415; --surface: #171d1f; --fg: #e8ecec; --muted: #8b9598;
+  --line: #262e30; --accent: #6cc2ad; --accent-soft: #1c2c29; --alert: #e0875e;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px;
+}
+main { max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1, h2 { font-family: var(--font-display); font-weight: 500; margin: 0; text-wrap: balance; }
+h1 { font-size: 2rem; letter-spacing: -0.02em; line-height: 1.15; }
+h2 { font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+header { display: flex; flex-direction: column; gap: 8px; }
+.date { color: var(--muted); font-size: 0.875rem; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.account { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.8125rem; min-width: 0; }
+.account img { border-radius: 50%; display: block; }
+.account #who { color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.synced { background: var(--accent); }
+.dot.saving { background: var(--muted); }
+.dot.error { background: var(--alert); }
+.banner { color: var(--alert); font-size: 0.875rem; min-height: 1.3em; }
+
+section { display: flex; flex-direction: column; gap: 16px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.count { color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+
+ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.row { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); min-width: 0; }
+.row:last-child { border-bottom: 1px solid var(--line); }
+.row .label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row .time { color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.row.due .time { color: var(--alert); font-weight: 500; }
+.row.done .label { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+
+.check {
+  appearance: none; -webkit-appearance: none; flex: none;
+  width: 20px; height: 20px; margin: 0; border: 1.5px solid var(--muted); border-radius: 50%;
+  display: grid; place-content: center; background: transparent; cursor: pointer;
+}
+.check::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); transform: scale(0); transition: transform .12s; }
+.check:checked { border-color: var(--accent); }
+.check:checked::after { transform: scale(1); }
+.row.due .check { border-color: var(--alert); }
+
+.x { border: 0; background: none; color: var(--muted); padding: 4px 6px; font-size: 1.125rem; line-height: 1; border-radius: 4px; opacity: .6; }
+.x:hover { opacity: 1; color: var(--alert); }
+
+.goal { padding: 20px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+.goal:last-child { border-bottom: 1px solid var(--line); }
+.goal-top { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+.goal-title { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.goal.done .goal-title { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+.left { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.1; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.left small { display: block; font-family: var(--font-body); font-size: 0.75rem; color: var(--muted); letter-spacing: 0; margin-top: 2px; text-align: right; }
+.left-wrap { text-align: right; flex: none; }
+.goal.late .left { color: var(--alert); }
+.bar { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--accent); }
+.goal.late .bar > span { background: var(--alert); }
+.meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 0.8125rem; }
+.steps { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.step { display: flex; align-items: center; gap: 12px; padding: 5px 0; font-size: 0.9375rem; min-width: 0; }
+.step span { min-width: 0; overflow-wrap: anywhere; }
+.step.done span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+.step .check { width: 16px; height: 16px; border-width: 1.5px; }
+.step .check::after { width: 8px; height: 8px; }
+.goal-actions { display: flex; gap: 16px; flex-wrap: wrap; }
+.link { border: 0; background: none; padding: 2px 0; color: var(--muted); font-size: 0.8125rem; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.link:hover { color: var(--fg); }
+.addstep { display: flex; gap: 8px; }
+.addstep input { flex: 1; min-width: 0; }
+
+form { display: flex; flex-direction: column; gap: 12px; }
+.fields { display: flex; flex-wrap: wrap; gap: 8px; }
+input[type="text"], input[type="date"], input[type="time"] {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  padding: 10px 12px; min-width: 0; color: var(--fg); color-scheme: inherit;
+}
+input::placeholder { color: var(--muted); }
+input[type="text"].grow { flex: 1 1 200px; }
+.btn { background: var(--fg); color: var(--bg); border: 0; border-radius: 6px; padding: 10px 18px; font-weight: 500; }
+.btn:hover { opacity: .88; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 0.8125rem; }
+.chip { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; color: var(--muted); font-size: 0.8125rem; }
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.empty { color: var(--muted); padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 0.9375rem; }
+.note { color: var(--muted); font-size: 0.8125rem; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (max-width: 480px) { h1 { font-size: 1.65rem; } .left { font-size: 1.3rem; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="top">
+      <div class="date" id="today"></div>
+      <div class="account" id="account" aria-live="polite">
+        <img id="avatar" alt="" width="20" height="20" hidden>
+        <span id="who"></span>
+        <span class="dot" id="sync-dot"></span>
+        <span id="sync-text">This browser only</span>
+      </div>
+    </div>
+    <h1 id="greeting">Tempo</h1>
+    <div class="banner" id="banner" aria-live="polite"></div>
+  </header>
+
+  <section aria-labelledby="h-act">
+    <div class="head"><h2 id="h-act">Today</h2><span class="count" id="act-count"></span></div>
+    <ul id="acts"></ul>
+    <form id="act-form" autocomplete="off">
+      <div class="fields">
+        <label class="sr" for="act-title">Activity</label>
+        <input type="text" id="act-title" class="grow" placeholder="Add a daily reminder" maxlength="80" required>
+        <label class="sr" for="act-time">Time</label>
+        <input type="time" id="act-time" value="09:00" required>
+        <button class="btn" type="submit">Add</button>
+      </div>
+    </form>
+    <p class="note">Daily reminders reset each morning. They turn orange once their time has passed and they are still open.</p>
+  </section>
+
+  <section aria-labelledby="h-goal">
+    <div class="head"><h2 id="h-goal">Goals</h2><span class="count" id="goal-count"></span></div>
+    <ul id="goals"></ul>
+    <form id="goal-form" autocomplete="off">
+      <div class="fields">
+        <label class="sr" for="goal-title">Goal</label>
+        <input type="text" id="goal-title" class="grow" placeholder="Set a goal" maxlength="100" required>
+        <label class="sr" for="goal-due">Finish by</label>
+        <input type="date" id="goal-due" required>
+        <button class="btn" type="submit">Add</button>
+      </div>
+      <div class="chips"><span>Finish in</span>
+        <button type="button" class="chip" data-days="7">1 week</button>
+        <button type="button" class="chip" data-days="14">2 weeks</button>
+        <button type="button" class="chip" data-days="30">30 days</button>
+        <button type="button" class="chip" data-days="90">90 days</button>
+      </div>
+    </form>
+    <p class="note" id="store-note"></p>
+  </section>
+</main>
+
+<script>
+(function () {
+  var KEY = "tempo.v1";
+  var DAY = 86400000;
+  var state = load();
+
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function dkey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function uid() { return Math.random().toString(36).slice(2, 9); }
+  function endOfDay(key) { var p = key.split("-"); return new Date(+p[0], +p[1] - 1, +p[2], 23, 59, 59).getTime(); }
+
+  function seed() {
+    var now = new Date();
+    var d = function (n) { var x = new Date(now.getTime() + n * DAY); return dkey(x); };
+    return {
+      acts: [
+        { id: uid(), title: "Drink a glass of water", time: "08:00", done: null, example: true },
+        { id: uid(), title: "Walk for 20 minutes", time: "12:30", done: null, example: true },
+        { id: uid(), title: "Read ten pages", time: "21:00", done: null, example: true }
+      ],
+      goals: [
+        { id: uid(), title: "Finish the first draft", due: endOfDay(d(21)), created: now.getTime() - 5 * DAY, done: false, example: true,
+          steps: [{ t: "Outline the chapters", d: true }, { t: "Write chapters one to three", d: false }, { t: "Write chapters four to six", d: false }] },
+        { id: uid(), title: "Save $500", due: endOfDay(d(60)), created: now.getTime() - 10 * DAY, done: false, example: true, steps: [] }
+      ]
+    };
+  }
+
+  var stored = true;
+  var mode = "local";          // "local" or "account"
+  var remoteDoc = null, timer = null, writing = false, dirty = false;
+
+  function setSync(kind) {
+    var text = { synced: "Synced", saving: "Saving…", connecting: "Connecting…", local: "This browser only", error: "Not saved to your account" };
+    var dot = document.getElementById("sync-dot"), t = document.getElementById("sync-text");
+    if (!dot || !t) return;
+    dot.className = "dot " + (kind === "synced" ? "synced" : kind === "error" ? "error" : "saving");
+    t.textContent = text[kind] || text.local;
+  }
+  function queueRemote() {
+    if (!remoteDoc) return;
+    dirty = true; setSync("saving");
+    clearTimeout(timer);
+    timer = setTimeout(flush, 600);
+  }
+  function flush() {
+    if (!remoteDoc || !dirty) return;
+    if (writing) { timer = setTimeout(flush, 300); return; }
+    dirty = false; writing = true;
+    var body = { state: JSON.parse(JSON.stringify(state)), updated: Date.now() };
+    remoteDoc.set(body).then(function () {
+      writing = false;
+      if (dirty) flush(); else setSync("synced");
+    }).catch(function () { writing = false; setSync("error"); });
+  }
+  function saveLocal() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); stored = true; } catch (e) { stored = false; }
+  }
+  function withTimeout(p, ms) {
+    return new Promise(function (res, rej) {
+      var t = setTimeout(function () { rej(new Error("timeout")); }, ms);
+      p.then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); });
+    });
+  }
+  function typing() {
+    var ae = document.activeElement;
+    return !!(ae && ae.tagName === "INPUT" && ae.type === "text" && ae.value);
+  }
+  async function initSync() {
+    try {
+      var cl = window.claude;
+      if (!cl || !cl.use) { setSync("local"); return; }
+      var db = await cl.use("db");
+      var user = await cl.use("user");
+      if (!db || !user) { setSync("local"); return; }
+      var me = await user.me();
+      if (!me.id) { setSync("local"); return; }
+      setSync("connecting");
+      var doc = db.collection("data/users/" + me.id).doc("tempo");
+      var snap = await withTimeout(doc.get(), 10000);
+      var data = snap.exists ? snap.data() : null;
+      mode = "account";
+      var av = document.getElementById("avatar");
+      if (me.avatarUrl) { av.src = me.avatarUrl; av.hidden = false; }
+      document.getElementById("who").textContent = me.name || "Signed in";
+      if (data && data.state) {
+        state = JSON.parse(JSON.stringify(data.state));
+        saveLocal();
+        render();
+        remoteDoc = doc;
+        setSync("synced");
+      } else {
+        remoteDoc = doc;
+        queueRemote();   // first sign-in: move this browser's list into the account
+      }
+      doc.onSnapshot(function (s) {
+        if (s.metadata.hasPendingWrites || !s.exists) return;
+        var d = s.data();
+        if (!d || !d.state) return;
+        var incoming = JSON.stringify(d.state);
+        if (incoming === JSON.stringify(state)) { if (!dirty && !writing) setSync("synced"); return; }
+        if (dirty || writing || typing()) return;
+        state = JSON.parse(incoming);
+        saveLocal();
+        render();
+        setSync("synced");
+      }, function () { setSync("error"); });
+    } catch (e) {
+      mode = "local"; remoteDoc = null; setSync("local");
+    }
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) { var s = JSON.parse(raw); if (s && s.acts && s.goals) return s; }
+    } catch (e) { stored = false; }
+    return seed();
+  }
+  function save() {
+    saveLocal();
+    renderNote();
+    queueRemote();
+  }
+
+  function h(tag, attrs, kids) {
+    var el = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === "class") el.className = attrs[k];
+      else if (k === "text") el.textContent = attrs[k];
+      else if (k.slice(0, 2) === "on") el.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] === true) el.setAttribute(k, "");
+      else if (attrs[k] !== false && attrs[k] != null) el.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) el.appendChild(c); });
+    return el;
+  }
+
+  function fmtTime(t) {
+    var p = t.split(":"), hr = +p[0], m = p[1];
+    return (hr % 12 || 12) + ":" + m + " " + (hr < 12 ? "AM" : "PM");
+  }
+
+  function remaining(g, now) {
+    var ms = g.due - now, abs = Math.abs(ms);
+    var days = Math.floor(abs / DAY), hrs = Math.floor((abs % DAY) / 3600000), mins = Math.floor((abs % 3600000) / 60000);
+    var big, small;
+    if (ms >= 0) {
+      if (days >= 1) { big = days + (days === 1 ? " day" : " days"); small = "left"; }
+      else if (hrs >= 1) { big = hrs + "h " + pad(mins) + "m"; small = "left today"; }
+      else { big = mins + " min"; small = "left"; }
+    } else {
+      if (days >= 1) { big = days + (days === 1 ? " day" : " days"); small = "overdue"; }
+      else { big = (hrs ? hrs + "h " : "") + mins + "m"; small = "overdue"; }
+    }
+    return { big: big, small: small, late: ms < 0 };
+  }
+
+  function renderActs(now) {
+    var list = document.getElementById("acts");
+    list.textContent = "";
+    var today = dkey(now), nowT = pad(now.getHours()) + ":" + pad(now.getMinutes());
+    var items = state.acts.slice().sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
+    var open = 0, due = 0;
+    items.forEach(function (a) {
+      var done = a.done === today;
+      var isDue = !done && a.time <= nowT;
+      if (!done) open++;
+      if (isDue) due++;
+      var cb = h("input", { type: "checkbox", class: "check", id: "a-" + a.id, checked: done, "aria-label": "Mark " + a.title + " done",
+        onchange: function () { a.done = this.checked ? dkey(new Date()) : null; save(); render(); } });
+      var row = h("li", { class: "row" + (done ? " done" : "") + (isDue ? " due" : "") }, [
+        cb,
+        h("label", { class: "label", for: "a-" + a.id, text: a.title }),
+        h("span", { class: "time", text: isDue ? "Now · " + fmtTime(a.time) : fmtTime(a.time) }),
+        h("button", { class: "x", type: "button", "aria-label": "Remove " + a.title, text: "×",
+          onclick: function () { state.acts = state.acts.filter(function (x) { return x.id !== a.id; }); save(); render(); } })
+      ]);
+      list.appendChild(row);
+    });
+    if (!items.length) list.appendChild(h("li", { class: "empty", text: "No reminders yet. Add one below and pick a time." }));
+    document.getElementById("act-count").textContent = items.length ? (items.length - open) + " of " + items.length + " done" : "";
+    return { open: open, due: due };
+  }
+
+  function renderGoals(now) {
+    var list = document.getElementById("goals");
+    list.textContent = "";
+    var gs = state.goals.slice().sort(function (a, b) { return (a.done - b.done) || (a.due - b.due); });
+    var active = 0;
+    gs.forEach(function (g) {
+      if (!g.done) active++;
+      var r = remaining(g, now);
+      var late = r.late && !g.done;
+      var span = Math.max(g.due - g.created, 1);
+      var elapsed = Math.min(Math.max((now - g.created) / span, 0), 1);
+      var doneSteps = g.steps.filter(function (s) { return s.d; }).length;
+      var pct = g.done ? 1 : g.steps.length ? doneSteps / g.steps.length : elapsed;
+
+      var steps = h("div", { class: "steps" });
+      g.steps.forEach(function (s, i) {
+        var id = "s-" + g.id + "-" + i;
+        steps.appendChild(h("div", { class: "step" + (s.d ? " done" : "") }, [
+          h("input", { type: "checkbox", class: "check", id: id, checked: s.d, "aria-label": s.t,
+            onchange: function () { s.d = this.checked; save(); render(); } }),
+          h("span", { text: s.t })
+        ]));
+      });
+
+      var stepInput = h("input", { type: "text", id: "ns-" + g.id, placeholder: "Add a step", maxlength: "80", "aria-label": "Add a step to " + g.title });
+      var stepForm = h("form", { class: "addstep", autocomplete: "off", onsubmit: function (e) {
+        e.preventDefault();
+        var v = stepInput.value.trim(); if (!v) return;
+        g.steps.push({ t: v, d: false }); save(); render();
+        var again = document.getElementById("ns-" + g.id); if (again) again.focus();
+      } }, [stepInput]);
+
+      var dueLabel = new Date(g.due).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+      var meta = g.done ? "Completed" : g.steps.length ? doneSteps + " of " + g.steps.length + " steps" : Math.round(elapsed * 100) + "% of time used";
+
+      var card = h("li", { class: "goal" + (g.done ? " done" : "") + (late ? " late" : "") }, [
+        h("div", { class: "goal-top" }, [
+          h("input", { type: "checkbox", class: "check", id: "g-" + g.id, checked: g.done, "aria-label": "Mark " + g.title + " complete",
+            onchange: function () { g.done = this.checked; save(); render(); } }),
+          h("label", { class: "goal-title", for: "g-" + g.id, text: g.title }),
+          g.done ? null : h("div", { class: "left-wrap" }, [h("div", { class: "left", text: r.big }, [h("small", { text: r.small })])])
+        ]),
+        h("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": Math.round(pct * 100) }, [
+          h("span", { style: "width:" + Math.round(pct * 100) + "%" })
+        ]),
+        h("div", { class: "meta" }, [h("span", { text: meta }), h("span", { text: "Due " + dueLabel })]),
+        g.steps.length ? steps : null,
+        g.done ? null : stepForm,
+        h("div", { class: "goal-actions" }, [
+          h("button", { class: "link", type: "button", text: "Remove goal",
+            onclick: function () { state.goals = state.goals.filter(function (x) { return x.id !== g.id; }); save(); render(); } })
+        ])
+      ]);
+      list.appendChild(card);
+    });
+    if (!gs.length) list.appendChild(h("li", { class: "empty", text: "No goals yet. Name one, pick a finish date and the countdown starts." }));
+    document.getElementById("goal-count").textContent = gs.length ? active + " active" : "";
+  }
+
+  function renderHeader(now, a) {
+    document.getElementById("today").textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+    var hr = now.getHours();
+    document.getElementById("greeting").textContent = hr < 12 ? "Good morning." : hr < 18 ? "Good afternoon." : "Good evening.";
+    var b = document.getElementById("banner");
+    if (a.due) b.textContent = a.due + (a.due === 1 ? " reminder is" : " reminders are") + " waiting for you.";
+    else if (a.open === 0 && state.acts.length) b.textContent = "Everything for today is done.";
+    else b.textContent = "";
+  }
+
+  function renderNote() {
+    var anyExample = state.acts.concat(state.goals).some(function (x) { return x.example; });
+    var parts = [];
+    if (anyExample) parts.push("The reminders and goals shown first are examples. Remove them or add your own.");
+    if (mode === "account") parts.push("Your list is tied to your Claude account and syncs to any device where you open this page signed in.");
+    else parts.push(stored ? "You are not signed in here, so your list is saved in this browser only." : "This browser is blocking storage, so changes will be lost when you close the page.");
+    document.getElementById("store-note").textContent = parts.join(" ");
+  }
+
+  function render() {
+    var now = new Date();
+    var a = renderActs(now);
+    renderGoals(now);
+    renderHeader(now, a);
+    renderNote();
+  }
+
+  document.getElementById("act-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var t = document.getElementById("act-title"), tm = document.getElementById("act-time");
+    var v = t.value.trim(); if (!v || !tm.value) return;
+    state.acts.push({ id: uid(), title: v, time: tm.value, done: null });
+    t.value = ""; save(); render(); t.focus();
+  });
+
+  var due = document.getElementById("goal-due");
+  var todayKey = dkey(new Date());
+  due.min = todayKey;
+  document.querySelectorAll(".chip").forEach(function (c) {
+    c.addEventListener("click", function () {
+      due.value = dkey(new Date(Date.now() + (+c.getAttribute("data-days")) * DAY));
+    });
+  });
+  document.getElementById("goal-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var t = document.getElementById("goal-title");
+    var v = t.value.trim(); if (!v || !due.value) return;
+    state.goals.push({ id: uid(), title: v, due: endOfDay(due.value), created: Date.now(), done: false, steps: [] });
+    t.value = ""; due.value = ""; save(); render(); t.focus();
+  });
+
+  render();
+  initSync().then(renderNote);
+  setInterval(function () {
+    if (typing()) return;
+    render();
+  }, 30000);
+})();
+</script>
+</body>
+</html>
