@@ -1,0 +1,935 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A minimalist page for daily reminders and goals with deadlines.">
+<style>
+:root { color-scheme: light; }
+body { margin: 0; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+<title>Tempo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#2c6b5c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tempo">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@400;500;600&display=swap">
+<style>
+/* Layout: one narrow column. Today's activities on top, goals with countdowns below. Lots of air, one accent. */
+:root {
+  --bg: #f5f6f6;
+  --surface: #ffffff;
+  --fg: #151a1c;
+  --muted: #6b7478;
+  --line: #e1e5e6;
+  --accent: #2c6b5c;
+  --accent-soft: #e3efec;
+  --alert: #b4532a;
+  --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101415; --surface: #171d1f; --fg: #e8ecec; --muted: #8b9598;
+    --line: #262e30; --accent: #6cc2ad; --accent-soft: #1c2c29; --alert: #e0875e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101415; --surface: #171d1f; --fg: #e8ecec; --muted: #8b9598;
+  --line: #262e30; --accent: #6cc2ad; --accent-soft: #1c2c29; --alert: #e0875e;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px;
+}
+main { max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1, h2 { font-family: var(--font-display); font-weight: 500; margin: 0; text-wrap: balance; }
+h1 { font-size: 2rem; letter-spacing: -0.02em; line-height: 1.15; }
+h2 { font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+header { display: flex; flex-direction: column; gap: 8px; }
+.date { color: var(--muted); font-size: 0.875rem; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.account { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.8125rem; min-width: 0; }
+.account img { border-radius: 50%; display: block; }
+.account #who { color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.synced { background: var(--accent); }
+.dot.saving { background: var(--muted); }
+.dot.error { background: var(--alert); }
+.banner { color: var(--alert); font-size: 0.875rem; min-height: 1.3em; }
+
+section { display: flex; flex-direction: column; gap: 16px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.count { color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+
+ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.row { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); min-width: 0; }
+.row:last-child { border-bottom: 1px solid var(--line); }
+.row .label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row .time { color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.row.due .time { color: var(--alert); font-weight: 500; }
+.row.done .label { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+
+.check {
+  appearance: none; -webkit-appearance: none; flex: none;
+  width: 20px; height: 20px; margin: 0; border: 1.5px solid var(--muted); border-radius: 50%;
+  display: grid; place-content: center; background: transparent; cursor: pointer;
+}
+.check::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); transform: scale(0); transition: transform .12s; }
+.check:checked { border-color: var(--accent); }
+.check:checked::after { transform: scale(1); }
+.row.due .check { border-color: var(--alert); }
+
+.x { border: 0; background: none; color: var(--muted); padding: 4px 6px; font-size: 1.125rem; line-height: 1; border-radius: 4px; opacity: .6; }
+.x:hover { opacity: 1; color: var(--alert); }
+
+.goal { padding: 20px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+.goal:last-child { border-bottom: 1px solid var(--line); }
+.goal-top { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+.goal-title { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.goal.done .goal-title { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+.left { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.1; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.left small { display: block; font-family: var(--font-body); font-size: 0.75rem; color: var(--muted); letter-spacing: 0; margin-top: 2px; text-align: right; }
+.left-wrap { text-align: right; flex: none; }
+.goal.late .left { color: var(--alert); }
+.bar { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--accent); }
+.goal.late .bar > span { background: var(--alert); }
+.meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 0.8125rem; }
+.steps { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.step { display: flex; align-items: center; gap: 12px; padding: 5px 0; font-size: 0.9375rem; min-width: 0; }
+.step span { min-width: 0; overflow-wrap: anywhere; }
+.step.done span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+.step .check { width: 16px; height: 16px; border-width: 1.5px; }
+.step .check::after { width: 8px; height: 8px; }
+.goal-actions { display: flex; gap: 16px; flex-wrap: wrap; }
+.link { border: 0; background: none; padding: 2px 0; color: var(--muted); font-size: 0.8125rem; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.link:hover { color: var(--fg); }
+.addstep { display: flex; gap: 8px; }
+.addstep input { flex: 1; min-width: 0; }
+
+form { display: flex; flex-direction: column; gap: 12px; }
+.fields { display: flex; flex-wrap: wrap; gap: 8px; }
+input[type="text"], input[type="date"], input[type="time"], input[type="email"], input[type="password"] {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  padding: 10px 12px; min-width: 0; color: var(--fg); color-scheme: inherit;
+}
+input::placeholder { color: var(--muted); }
+input.grow { flex: 1 1 200px; }
+.btn { background: var(--fg); color: var(--bg); border: 0; border-radius: 6px; padding: 10px 18px; font-weight: 500; }
+.btn:hover { opacity: .88; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 0.8125rem; }
+.chip { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; color: var(--muted); font-size: 0.8125rem; }
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.empty { color: var(--muted); padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 0.9375rem; }
+.note { color: var(--muted); font-size: 0.8125rem; }
+
+.panel { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.panel form { gap: 10px; }
+.btn.alt { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+.btn.alt:hover { border-color: var(--accent); opacity: 1; }
+.panel.off .live { display: none; }
+.setup { display: none; color: var(--fg); }
+.panel.off .setup { display: block; }
+.or { color: var(--muted); font-size: 0.8125rem; text-align: center; }
+.alerts { border: 1px solid var(--alert); border-radius: 8px; background: var(--surface); padding: 16px 18px 12px; gap: 4px; }
+.alerts h2 { color: var(--alert); }
+.alerts .note a { color: var(--accent); }
+.arow { display: flex; align-items: center; gap: 8px 14px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; min-width: 0; }
+.arow:first-child { border-top: 0; }
+.arow .what { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.arow .when { color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.arow .when.late { color: var(--alert); font-weight: 500; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.mini { background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; font-size: 0.8125rem; color: var(--fg); }
+.mini:hover { border-color: var(--accent); }
+.mini.go { border-color: var(--accent); color: var(--accent); font-weight: 500; }
+.tools { margin: 0; }
+.tool { display: flex; align-items: center; gap: 12px 16px; padding: 16px 0; border-top: 1px solid var(--line); flex-wrap: wrap; min-width: 0; }
+.tool:last-child { border-bottom: 1px solid var(--line); }
+.tool .txt { flex: 1 1 240px; min-width: 0; }
+.tool .txt strong { display: block; font-weight: 500; }
+.tool .txt span { color: var(--muted); font-size: 0.8125rem; display: block; }
+.tool .btn { white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (max-width: 480px) { h1 { font-size: 1.65rem; } .left { font-size: 1.3rem; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="top">
+      <div class="date" id="today"></div>
+      <div class="account" id="account" aria-live="polite">
+        <img id="avatar" alt="" width="20" height="20" referrerpolicy="no-referrer" hidden>
+        <span id="who"></span>
+        <span class="dot" id="sync-dot"></span>
+        <span id="sync-text">This browser only</span>
+        <button type="button" class="link" id="auth-btn">Sign in</button>
+      </div>
+    </div>
+    <h1 id="greeting">Tempo</h1>
+    <div class="banner" id="banner" aria-live="polite"></div>
+  </header>
+
+  <section class="alerts" id="alerts" aria-labelledby="h-alerts" aria-live="polite" hidden>
+    <div class="head"><h2 id="h-alerts">Needs attention</h2><span class="count" id="alert-count"></span></div>
+    <ul id="alert-list"></ul>
+    <p class="note" id="alert-hint" hidden>Get a notification the moment something is due. <a href="#h-remind">Turn on alerts</a></p>
+  </section>
+
+  <section class="panel" id="auth-panel" aria-labelledby="h-auth" hidden>
+    <div class="head"><h2 id="h-auth">Sign in to sync</h2><button type="button" class="link" id="auth-close">Close</button></div>
+    <button type="button" class="btn alt live" id="google-btn">Continue with Google</button>
+    <div class="or live">or use your email</div>
+    <form id="auth-form" class="live">
+      <div class="fields">
+        <label class="sr" for="auth-email">Email</label>
+        <input type="email" id="auth-email" class="grow" placeholder="Email" autocomplete="email" required>
+        <label class="sr" for="auth-pass">Password</label>
+        <input type="password" id="auth-pass" class="grow" placeholder="Password, 6 or more characters" autocomplete="current-password" minlength="6" required>
+      </div>
+      <div class="fields">
+        <button class="btn" type="submit">Sign in</button>
+        <button class="btn alt" type="button" id="auth-create">Create account</button>
+        <button class="link" type="button" id="auth-reset">Forgot password?</button>
+      </div>
+    </form>
+    <p class="note setup" id="auth-setup"></p>
+    <p class="note" id="auth-msg" role="status"></p>
+  </section>
+
+  <section aria-labelledby="h-act">
+    <div class="head"><h2 id="h-act">Today</h2><span class="count" id="act-count"></span></div>
+    <ul id="acts"></ul>
+    <form id="act-form" autocomplete="off">
+      <div class="fields">
+        <label class="sr" for="act-title">Activity</label>
+        <input type="text" id="act-title" class="grow" placeholder="Add a daily reminder" maxlength="80" required>
+        <label class="sr" for="act-time">Time</label>
+        <input type="time" id="act-time" value="09:00" required>
+        <button class="btn" type="submit">Add</button>
+      </div>
+    </form>
+    <p class="note">Daily reminders reset each morning. They turn orange once their time has passed and they are still open.</p>
+  </section>
+
+  <section aria-labelledby="h-goal">
+    <div class="head"><h2 id="h-goal">Goals</h2><span class="count" id="goal-count"></span></div>
+    <ul id="goals"></ul>
+    <form id="goal-form" autocomplete="off">
+      <div class="fields">
+        <label class="sr" for="goal-title">Goal</label>
+        <input type="text" id="goal-title" class="grow" placeholder="Set a goal" maxlength="100" required>
+        <label class="sr" for="goal-due">Finish by</label>
+        <input type="date" id="goal-due" required>
+        <button class="btn" type="submit">Add</button>
+      </div>
+      <div class="chips"><span>Finish in</span>
+        <button type="button" class="chip" data-days="7">1 week</button>
+        <button type="button" class="chip" data-days="14">2 weeks</button>
+        <button type="button" class="chip" data-days="30">30 days</button>
+        <button type="button" class="chip" data-days="90">90 days</button>
+      </div>
+    </form>
+    <p class="note" id="store-note"></p>
+  </section>
+
+  <section aria-labelledby="h-remind">
+    <div class="head"><h2 id="h-remind">Stay reminded</h2></div>
+    <ul class="tools">
+      <li class="tool">
+        <div class="txt"><strong>Alerts</strong><span id="notify-desc">Get a notification when a reminder is due or a deadline is close. Works while Tempo is open in a tab or installed as an app.</span></div>
+        <button type="button" class="btn alt" id="notify-btn">Turn on alerts</button>
+      </li>
+      <li class="tool">
+        <div class="txt"><strong>Calendar</strong><span>Send your reminders and deadlines to your phone or computer calendar. Your calendar then alerts you even when Tempo is closed.</span></div>
+        <button type="button" class="btn alt" id="ics-btn">Add to calendar</button>
+      </li>
+      <li class="tool" id="install-row">
+        <div class="txt"><strong>App</strong><span>Put Tempo on your home screen or desktop. It opens like an app and shows a badge with how many things need you. On iPhone, tap Share, then Add to Home Screen.</span></div>
+        <button type="button" class="btn alt" id="install-btn" hidden>Install app</button>
+      </li>
+    </ul>
+    <p class="note" id="remind-note" role="status"></p>
+  </section>
+</main>
+
+<script src="firebase-config.js"></script>
+<script>
+(function () {
+  var KEY = "tempo.v1";
+  var DAY = 86400000;
+  var HOUR = 3600000;
+  var state = load();
+
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function dkey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function uid() { return Math.random().toString(36).slice(2, 9); }
+  function endOfDay(key) { var p = key.split("-"); return new Date(+p[0], +p[1] - 1, +p[2], 23, 59, 59).getTime(); }
+
+  function seed() {
+    var now = new Date();
+    var d = function (n) { var x = new Date(now.getTime() + n * DAY); return dkey(x); };
+    return {
+      acts: [
+        { id: uid(), title: "Drink a glass of water", time: "08:00", done: null, example: true },
+        { id: uid(), title: "Walk for 20 minutes", time: "12:30", done: null, example: true },
+        { id: uid(), title: "Read ten pages", time: "21:00", done: null, example: true }
+      ],
+      goals: [
+        { id: uid(), title: "Finish the first draft", due: endOfDay(d(21)), created: now.getTime() - 5 * DAY, done: false, example: true,
+          steps: [{ t: "Outline the chapters", d: true }, { t: "Write chapters one to three", d: false }, { t: "Write chapters four to six", d: false }] },
+        { id: uid(), title: "Save $500", due: endOfDay(d(60)), created: now.getTime() - 10 * DAY, done: false, example: true, steps: [] }
+      ]
+    };
+  }
+
+  var stored = true;
+  var mode = "local";          // "local" or "account"
+  var remoteDoc = null, timer = null, writing = false, dirty = false;
+
+  function setSync(kind) {
+    var text = { synced: "Synced", saving: "Saving…", connecting: "Connecting…", local: "This browser only", error: "Not saved to your account" };
+    var dot = document.getElementById("sync-dot"), t = document.getElementById("sync-text");
+    if (!dot || !t) return;
+    dot.className = "dot " + (kind === "synced" ? "synced" : kind === "error" ? "error" : "saving");
+    t.textContent = text[kind] || text.local;
+  }
+  function queueRemote() {
+    if (!remoteDoc) return;
+    dirty = true; setSync("saving");
+    clearTimeout(timer);
+    timer = setTimeout(flush, 600);
+  }
+  function flush() {
+    if (!remoteDoc || !dirty) return;
+    if (writing) { timer = setTimeout(flush, 300); return; }
+    dirty = false; writing = true;
+    var body = { state: JSON.parse(JSON.stringify(state)), updated: Date.now() };
+    fb.F.setDoc(remoteDoc, body).then(function () {
+      writing = false;
+      if (dirty) flush(); else setSync("synced");
+    }).catch(function () { writing = false; setSync("error"); });
+  }
+  function saveLocal() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); stored = true; } catch (e) { stored = false; }
+  }
+  function withTimeout(p, ms) {
+    return new Promise(function (res, rej) {
+      var t = setTimeout(function () { rej(new Error("timeout")); }, ms);
+      p.then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); });
+    });
+  }
+  function typing() {
+    var ae = document.activeElement;
+    return !!(ae && ae.tagName === "INPUT" && ae.type === "text" && ae.value);
+  }
+  var fb = null;               // Firebase modules once loaded
+  var authReady = false;       // true when Firebase is configured and loaded
+  var currentUser = null, wasSignedIn = false, unsub = null;
+
+  function cfg() { return window.TEMPO_FIREBASE || null; }
+  function configured() {
+    var c = cfg();
+    return !!(c && c.apiKey && c.projectId && String(c.apiKey).indexOf("YOUR_") !== 0);
+  }
+  function $(id) { return document.getElementById(id); }
+  function authMsg(text) { $("auth-msg").textContent = text || ""; }
+  function friendly(e) {
+    var m = {
+      "auth/invalid-credential": "That email and password do not match.",
+      "auth/wrong-password": "That email and password do not match.",
+      "auth/user-not-found": "That email and password do not match.",
+      "auth/invalid-email": "Enter a valid email address.",
+      "auth/email-already-in-use": "An account with that email already exists. Try signing in.",
+      "auth/weak-password": "Use a password with at least 6 characters.",
+      "auth/popup-closed-by-user": "The Google window was closed before sign-in finished.",
+      "auth/cancelled-popup-request": "",
+      "auth/popup-blocked": "Your browser blocked the Google window. Allow pop-ups for this site and try again.",
+      "auth/unauthorized-domain": "This site's address is not authorized in Firebase yet. See step 5 in the README.",
+      "auth/operation-not-allowed": "That sign-in method is not turned on in Firebase yet. See the README.",
+      "auth/too-many-requests": "Too many attempts. Wait a moment and try again.",
+      "auth/network-request-failed": "No connection. Check your internet and try again."
+    };
+    var code = e && e.code;
+    return Object.prototype.hasOwnProperty.call(m, code) ? m[code] : "Something went wrong. Try again.";
+  }
+
+  function updateAccountUI() {
+    var btn = $("auth-btn"), who = $("who"), av = $("avatar");
+    btn.hidden = false;
+    if (!authReady) { btn.textContent = "Sign in"; who.textContent = ""; av.hidden = true; return; }
+    if (currentUser) {
+      btn.textContent = "Sign out";
+      who.textContent = currentUser.displayName || currentUser.email || "Signed in";
+      if (currentUser.photoURL) { av.src = currentUser.photoURL; av.hidden = false; } else { av.hidden = true; }
+      $("auth-panel").hidden = true;
+    } else {
+      btn.textContent = "Sign in";
+      who.textContent = "";
+      av.hidden = true;
+    }
+  }
+
+  function applyRemote(s) {
+    if (s.metadata.hasPendingWrites || !s.exists()) return;
+    var d = s.data();
+    if (!d || !d.state) return;
+    var incoming = JSON.stringify(d.state);
+    if (incoming === JSON.stringify(state)) { if (!dirty && !writing) setSync("synced"); return; }
+    if (dirty || writing || typing()) return;
+    state = JSON.parse(incoming);
+    saveLocal();
+    render();
+    setSync("synced");
+  }
+
+  async function onUser(user) {
+    if (unsub) { unsub(); unsub = null; }
+    remoteDoc = null; clearTimeout(timer); dirty = false; writing = false;
+    currentUser = user;
+    updateAccountUI();
+    if (!user) {
+      mode = "local";
+      if (wasSignedIn) {            // signed out: do not leave this person's list on the device
+        wasSignedIn = false;
+        state = { acts: [], goals: [] };
+        try { localStorage.removeItem(KEY); } catch (e) {}
+        render();
+      }
+      setSync("local");
+      renderNote();
+      return;
+    }
+    wasSignedIn = true;
+    mode = "account";
+    setSync("connecting");
+    var ref = fb.F.doc(fb.db, "users", user.uid);
+    try {
+      var snap = await withTimeout(fb.F.getDoc(ref), 10000);
+      if (snap.exists() && snap.data().state) {
+        state = JSON.parse(JSON.stringify(snap.data().state));
+        saveLocal();
+        render();
+        remoteDoc = ref;
+        setSync("synced");
+      } else {
+        remoteDoc = ref;
+        queueRemote();            // first sign-in: move this browser's list into the account
+      }
+      unsub = fb.F.onSnapshot(ref, applyRemote, function () { setSync("error"); });
+    } catch (e) {
+      setSync("error");
+    }
+    renderNote();
+  }
+
+  function wireAuth() {
+    var panel = $("auth-panel");
+    $("auth-btn").addEventListener("click", function () {
+      if (currentUser) { fb.A.signOut(fb.auth); return; }
+      panel.hidden = !panel.hidden;
+      authMsg("");
+      if (!panel.hidden) $("auth-email").focus();
+    });
+    $("auth-close").addEventListener("click", function () { panel.hidden = true; authMsg(""); });
+    $("google-btn").addEventListener("click", function () {
+      authMsg("");
+      fb.A.signInWithPopup(fb.auth, new fb.A.GoogleAuthProvider()).catch(function (e) { authMsg(friendly(e)); });
+    });
+    $("auth-form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      authMsg("");
+      fb.A.signInWithEmailAndPassword(fb.auth, $("auth-email").value.trim(), $("auth-pass").value)
+        .catch(function (err) { authMsg(friendly(err)); });
+    });
+    $("auth-create").addEventListener("click", function () {
+      authMsg("");
+      if (!$("auth-form").reportValidity()) return;
+      fb.A.createUserWithEmailAndPassword(fb.auth, $("auth-email").value.trim(), $("auth-pass").value)
+        .catch(function (err) { authMsg(friendly(err)); });
+    });
+    $("auth-reset").addEventListener("click", function () {
+      var email = $("auth-email").value.trim();
+      if (!email) { authMsg("Type your email above, then choose Forgot password."); return; }
+      fb.A.sendPasswordResetEmail(fb.auth, email)
+        .then(function () { authMsg("Check your inbox for a reset link."); })
+        .catch(function (err) { authMsg(friendly(err)); });
+    });
+  }
+
+  function wireFallback(text) {
+    var panel = $("auth-panel");
+    panel.className = "panel off";
+    $("auth-setup").textContent = text;
+    $("auth-btn").onclick = function () { panel.hidden = !panel.hidden; };
+    $("auth-close").onclick = function () { panel.hidden = true; };
+    updateAccountUI();
+  }
+
+  async function initSync() {
+    if (!configured()) {
+      setSync("local");
+      wireFallback("Sign-in is not set up on this site yet. Add your Firebase settings to firebase-config.js (README, step 6), upload it, and reload.");
+      return;
+    }
+    setSync("connecting");
+    try {
+      var base = "https://www.gstatic.com/firebasejs/10.12.2/";
+      var appM = await import(base + "firebase-app.js");
+      var authM = await import(base + "firebase-auth.js");
+      var fsM = await import(base + "firebase-firestore.js");
+      var app = appM.initializeApp(cfg());
+      fb = { auth: authM.getAuth(app), db: fsM.getFirestore(app), A: authM, F: fsM };
+      authReady = true;
+      wireAuth();
+      updateAccountUI();
+      fb.A.onAuthStateChanged(fb.auth, onUser);
+    } catch (e) {
+      authReady = false;
+      setSync("local");
+      wireFallback("Could not load the sign-in service. Check your connection, turn off any ad blocker for this site, and reload.");
+    }
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) { var s = JSON.parse(raw); if (s && s.acts && s.goals) return s; }
+    } catch (e) { stored = false; }
+    return seed();
+  }
+  function save() {
+    saveLocal();
+    renderNote();
+    queueRemote();
+  }
+
+  function h(tag, attrs, kids) {
+    var el = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === "class") el.className = attrs[k];
+      else if (k === "text") el.textContent = attrs[k];
+      else if (k.slice(0, 2) === "on") el.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] === true) el.setAttribute(k, "");
+      else if (attrs[k] !== false && attrs[k] != null) el.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) el.appendChild(c); });
+    return el;
+  }
+
+  function fmtTime(t) {
+    var p = t.split(":"), hr = +p[0], m = p[1];
+    return (hr % 12 || 12) + ":" + m + " " + (hr < 12 ? "AM" : "PM");
+  }
+
+  function remaining(g, now) {
+    var ms = g.due - now, abs = Math.abs(ms);
+    var days = Math.floor(abs / DAY), hrs = Math.floor((abs % DAY) / 3600000), mins = Math.floor((abs % 3600000) / 60000);
+    var big, small;
+    if (ms >= 0) {
+      if (days >= 1) { big = days + (days === 1 ? " day" : " days"); small = "left"; }
+      else if (hrs >= 1) { big = hrs + "h " + pad(mins) + "m"; small = "left today"; }
+      else { big = mins + " min"; small = "left"; }
+    } else {
+      if (days >= 1) { big = days + (days === 1 ? " day" : " days"); small = "overdue"; }
+      else { big = (hrs ? hrs + "h " : "") + mins + "m"; small = "overdue"; }
+    }
+    return { big: big, small: small, late: ms < 0 };
+  }
+
+  // ---------- reminder helpers ----------
+  var deferredInstall = null;
+
+  function minutes(t) { var q = t.split(":"); return +q[0] * 60 + +q[1]; }
+  function reminderMs(a, now) {
+    var q = a.time.split(":");
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), +q[0], +q[1], 0).getTime();
+  }
+  function fmtClock(ms) { return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+
+  // Where a daily reminder stands right now. "since" is when it became due (or came back from a snooze).
+  function actStatus(a, now) {
+    var t = now.getTime(), done = a.done === dkey(now);
+    var snoozed = !done && !!a.snooze && a.snooze > t;
+    var base = reminderMs(a, now);
+    var due = !done && !snoozed && base <= t;
+    if (a.snooze && a.snooze > base && a.snooze <= t) base = a.snooze;
+    return { done: done, snoozed: snoozed, due: due, since: base };
+  }
+
+  function renderActs(now) {
+    var list = document.getElementById("acts");
+    list.textContent = "";
+    var items = state.acts.slice().sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
+    var open = 0, due = 0;
+    items.forEach(function (a) {
+      var st = actStatus(a, now);
+      var done = st.done, isDue = st.due;
+      if (!done) open++;
+      if (isDue) due++;
+      var cb = h("input", { type: "checkbox", class: "check", id: "a-" + a.id, checked: done, "aria-label": "Mark " + a.title + " done",
+        onchange: function () { a.done = this.checked ? dkey(new Date()) : null; if (this.checked) delete a.snooze; save(); render(); } });
+      var row = h("li", { class: "row" + (done ? " done" : "") + (isDue ? " due" : "") }, [
+        cb,
+        h("label", { class: "label", for: "a-" + a.id, text: a.title }),
+        h("span", { class: "time", text: isDue ? "Now · " + fmtTime(a.time) : st.snoozed ? "Back at " + fmtClock(a.snooze) : fmtTime(a.time) }),
+        h("button", { class: "x", type: "button", "aria-label": "Remove " + a.title, text: "×",
+          onclick: function () { state.acts = state.acts.filter(function (x) { return x.id !== a.id; }); save(); render(); } })
+      ]);
+      list.appendChild(row);
+    });
+    if (!items.length) list.appendChild(h("li", { class: "empty", text: "No reminders yet. Add one below and pick a time." }));
+    document.getElementById("act-count").textContent = items.length ? (items.length - open) + " of " + items.length + " done" : "";
+    return { open: open, due: due };
+  }
+
+  function renderGoals(now) {
+    var list = document.getElementById("goals");
+    list.textContent = "";
+    var gs = state.goals.slice().sort(function (a, b) { return (a.done - b.done) || (a.due - b.due); });
+    var active = 0;
+    gs.forEach(function (g) {
+      if (!g.done) active++;
+      var r = remaining(g, now);
+      var late = r.late && !g.done;
+      var span = Math.max(g.due - g.created, 1);
+      var elapsed = Math.min(Math.max((now - g.created) / span, 0), 1);
+      var doneSteps = g.steps.filter(function (s) { return s.d; }).length;
+      var pct = g.done ? 1 : g.steps.length ? doneSteps / g.steps.length : elapsed;
+
+      var steps = h("div", { class: "steps" });
+      g.steps.forEach(function (s, i) {
+        var id = "s-" + g.id + "-" + i;
+        steps.appendChild(h("div", { class: "step" + (s.d ? " done" : "") }, [
+          h("input", { type: "checkbox", class: "check", id: id, checked: s.d, "aria-label": s.t,
+            onchange: function () { s.d = this.checked; save(); render(); } }),
+          h("span", { text: s.t })
+        ]));
+      });
+
+      var stepInput = h("input", { type: "text", id: "ns-" + g.id, placeholder: "Add a step", maxlength: "80", "aria-label": "Add a step to " + g.title });
+      var stepForm = h("form", { class: "addstep", autocomplete: "off", onsubmit: function (e) {
+        e.preventDefault();
+        var v = stepInput.value.trim(); if (!v) return;
+        g.steps.push({ t: v, d: false }); save(); render();
+        var again = document.getElementById("ns-" + g.id); if (again) again.focus();
+      } }, [stepInput]);
+
+      var dueLabel = new Date(g.due).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+      var meta = g.done ? "Completed" : g.steps.length ? doneSteps + " of " + g.steps.length + " steps" : Math.round(elapsed * 100) + "% of time used";
+
+      var card = h("li", { class: "goal" + (g.done ? " done" : "") + (late ? " late" : "") }, [
+        h("div", { class: "goal-top" }, [
+          h("input", { type: "checkbox", class: "check", id: "g-" + g.id, checked: g.done, "aria-label": "Mark " + g.title + " complete",
+            onchange: function () { g.done = this.checked; save(); render(); } }),
+          h("label", { class: "goal-title", for: "g-" + g.id, text: g.title }),
+          g.done ? null : h("div", { class: "left-wrap" }, [h("div", { class: "left", text: r.big }, [h("small", { text: r.small })])])
+        ]),
+        h("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": Math.round(pct * 100) }, [
+          h("span", { style: "width:" + Math.round(pct * 100) + "%" })
+        ]),
+        h("div", { class: "meta" }, [h("span", { text: meta }), h("span", { text: "Due " + dueLabel })]),
+        g.steps.length ? steps : null,
+        g.done ? null : stepForm,
+        h("div", { class: "goal-actions" }, [
+          h("button", { class: "link", type: "button", text: "Remove goal",
+            onclick: function () { state.goals = state.goals.filter(function (x) { return x.id !== g.id; }); save(); render(); } })
+        ])
+      ]);
+      list.appendChild(card);
+    });
+    if (!gs.length) list.appendChild(h("li", { class: "empty", text: "No goals yet. Name one, pick a finish date and the countdown starts." }));
+    document.getElementById("goal-count").textContent = gs.length ? active + " active" : "";
+  }
+
+  function renderAlerts(now) {
+    var box = $("alerts"), list = $("alert-list"), t = now.getTime();
+    list.textContent = "";
+    var items = [];
+    state.acts.forEach(function (a) {
+      var st = actStatus(a, now);
+      if (st.due) items.push({ kind: 0, a: a, sort: st.since });
+    });
+    state.goals.forEach(function (g) {
+      if (!g.done && g.due - t <= 48 * HOUR) items.push({ kind: 1, g: g, sort: g.due });
+    });
+    items.sort(function (x, y) { return (x.kind - y.kind) || (x.sort - y.sort); });
+    items.forEach(function (it) {
+      if (it.kind === 0) {
+        var a = it.a;
+        list.appendChild(h("li", { class: "arow" }, [
+          h("span", { class: "what", text: a.title }),
+          h("span", { class: "when", text: "Due " + fmtTime(a.time) }),
+          h("span", { class: "btns" }, [
+            h("button", { class: "mini go", type: "button", text: "Done", "aria-label": "Mark " + a.title + " done",
+              onclick: function () { a.done = dkey(new Date()); delete a.snooze; save(); render(); } }),
+            h("button", { class: "mini", type: "button", text: "Snooze 1 hour", "aria-label": "Snooze " + a.title + " for one hour",
+              onclick: function () { a.snooze = Date.now() + HOUR; save(); render(); } })
+          ])
+        ]));
+      } else {
+        var g = it.g, r = remaining(g, now);
+        list.appendChild(h("li", { class: "arow" }, [
+          h("span", { class: "what", text: g.title }),
+          h("span", { class: "when" + (r.late ? " late" : ""), text: r.late ? r.big + " overdue" : "Deadline in " + r.big })
+        ]));
+      }
+    });
+    box.hidden = items.length === 0;
+    $("alert-count").textContent = items.length ? items.length + (items.length === 1 ? " item" : " items") : "";
+    $("alert-hint").hidden = !(items.length && "Notification" in window && Notification.permission === "default");
+    return items.length;
+  }
+
+  function updateBadge(n) {
+    document.title = n ? "(" + n + ") Tempo" : "Tempo";
+    try {
+      if (n && navigator.setAppBadge) navigator.setAppBadge(n).catch(function () {});
+      else if (!n && navigator.clearAppBadge) navigator.clearAppBadge().catch(function () {});
+    } catch (e) {}
+  }
+
+  function renderHeader(now, a, n) {
+    document.getElementById("today").textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+    var hr = now.getHours();
+    document.getElementById("greeting").textContent = hr < 12 ? "Good morning." : hr < 18 ? "Good afternoon." : "Good evening.";
+    var b = document.getElementById("banner");
+    if (n) b.textContent = n + (n === 1 ? " thing needs" : " things need") + " your attention.";
+    else if (a.open === 0 && state.acts.length) b.textContent = "Everything for today is done.";
+    else b.textContent = "";
+  }
+
+  function renderNote() {
+    var anyExample = state.acts.concat(state.goals).some(function (x) { return x.example; });
+    var parts = [];
+    if (anyExample) parts.push("The reminders and goals shown first are examples. Remove them or add your own.");
+    if (mode === "account") parts.push("Your list syncs to your account on every device where you sign in.");
+    else if (authReady) parts.push("Sign in to sync your list across devices. Until then it is saved in this browser only.");
+    else parts.push(stored ? "Your list is saved in this browser only." : "This browser is blocking storage, so changes will be lost when you close the page.");
+    document.getElementById("store-note").textContent = parts.join(" ");
+  }
+
+  function render() {
+    var now = new Date();
+    var a = renderActs(now);
+    renderGoals(now);
+    var n = renderAlerts(now);
+    renderHeader(now, a, n);
+    renderNote();
+    updateBadge(n);
+  }
+
+  // ---------- notifications ----------
+  var FIRED = "tempo.fired.v1";
+  function firedLoad() {
+    var today = dkey(new Date());
+    try { var f = JSON.parse(localStorage.getItem(FIRED)); if (f && f.date === today && f.keys) return f; } catch (e) {}
+    return { date: today, keys: {} };
+  }
+  function firedSave(f) { try { localStorage.setItem(FIRED, JSON.stringify(f)); } catch (e) {} }
+
+  function canNotify() { return "Notification" in window && Notification.permission === "granted"; }
+  function notify(title, body, tag) {
+    if (!canNotify()) return;
+    var opts = { body: body, tag: tag, icon: "icon-192.png", badge: "icon-192.png" };
+    function fallback() { try { new Notification(title, opts); } catch (e) {} }
+    if ("serviceWorker" in navigator && navigator.serviceWorker.getRegistration) {
+      navigator.serviceWorker.getRegistration().then(function (r) {
+        if (r && r.active && r.showNotification) r.showNotification(title, opts).catch(fallback);
+        else fallback();
+      }).catch(fallback);
+    } else fallback();
+  }
+
+  // Each reminder notifies once when it comes due (and again after a snooze). Each goal notifies once a day
+  // when its deadline is within 24 hours or past. Items that came due long before Tempo opened stay quiet.
+  function checkNotify(now) {
+    if (!canNotify()) return;
+    var f = firedLoad(), changed = false, t = now.getTime();
+    state.acts.forEach(function (a) {
+      var st = actStatus(a, now);
+      if (!st.due) return;
+      var key = "a:" + a.id + ":" + st.since;
+      if (f.keys[key]) return;
+      f.keys[key] = 1; changed = true;
+      if ((t - st.since) / 60000 <= 180) notify("Time for: " + a.title, "Scheduled for " + fmtTime(a.time), "a-" + a.id);
+    });
+    state.goals.forEach(function (g) {
+      if (g.done || g.due - t > 24 * HOUR) return;
+      var key = "g:" + g.id;
+      if (f.keys[key]) return;
+      f.keys[key] = 1; changed = true;
+      var r = remaining(g, now);
+      notify(r.late ? "Overdue: " + g.title : "Deadline soon: " + g.title, r.late ? r.big + " overdue" : r.big + " left", "g-" + g.id);
+    });
+    if (changed) firedSave(f);
+  }
+
+  function setRemindNote(text) { $("remind-note").textContent = text || ""; }
+
+  function updateNotifyUI() {
+    var btn = $("notify-btn");
+    if (!("Notification" in window)) {
+      btn.hidden = true;
+      setRemindNote("This browser does not support notifications. Use the calendar option instead.");
+      return;
+    }
+    var perm = Notification.permission;
+    if (perm === "granted") { btn.hidden = false; btn.textContent = "Send a test alert"; }
+    else if (perm === "denied") {
+      btn.hidden = true;
+      setRemindNote("Alerts are blocked for this site. Allow notifications in your browser's site settings, then reload.");
+    } else { btn.hidden = false; btn.textContent = "Turn on alerts"; }
+  }
+
+  $("notify-btn").addEventListener("click", function () {
+    if (!("Notification" in window)) return;
+    if (Notification.permission === "granted") {
+      notify("Tempo alerts are on", "You will get a notification when something is due.", "test");
+      setRemindNote("Test sent. If you do not see it, check your device's notification settings.");
+      return;
+    }
+    Promise.resolve(Notification.requestPermission()).then(function () {
+      updateNotifyUI();
+      if (Notification.permission === "granted") {
+        notify("Tempo alerts are on", "You will get a notification when something is due.", "test");
+        setRemindNote("Alerts are on. Keep Tempo open in a tab or installed as an app. For alerts when it is closed, use the calendar option.");
+        checkNotify(new Date());
+      }
+      render();
+    });
+  });
+
+  // ---------- calendar file ----------
+  function icsEsc(x) { return String(x).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
+  function icsFold(line) {
+    var out = [];
+    while (line.length > 60) { out.push(line.slice(0, 60)); line = " " + line.slice(60); }
+    out.push(line);
+    return out.join("\r\n");
+  }
+  function icsLocal(d) { return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "T" + pad(d.getHours()) + pad(d.getMinutes()) + "00"; }
+  function icsDate(d) { return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()); }
+
+  function buildICS() {
+    var now = new Date();
+    var stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    var L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tempo//Reminders//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Tempo"];
+    var count = 0;
+    state.acts.forEach(function (a) {
+      var start = new Date(reminderMs(a, now)), end = new Date(start.getTime() + 15 * 60000);
+      L.push("BEGIN:VEVENT", "UID:act-" + a.id + "@tempo", "DTSTAMP:" + stamp,
+        "DTSTART:" + icsLocal(start), "DTEND:" + icsLocal(end), "RRULE:FREQ=DAILY", "SUMMARY:" + icsEsc(a.title),
+        "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsEsc(a.title), "TRIGGER:PT0S", "END:VALARM", "END:VEVENT");
+      count++;
+    });
+    var startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    state.goals.forEach(function (g) {
+      if (g.done || g.due < startToday) return;
+      var d = new Date(g.due), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+      L.push("BEGIN:VEVENT", "UID:goal-" + g.id + "@tempo", "DTSTAMP:" + stamp,
+        "DTSTART;VALUE=DATE:" + icsDate(d), "DTEND;VALUE=DATE:" + icsDate(next), "SUMMARY:" + icsEsc("Deadline: " + g.title),
+        "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsEsc("Due tomorrow: " + g.title), "TRIGGER:-PT15H", "END:VALARM",
+        "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsEsc("Due today: " + g.title), "TRIGGER:PT9H", "END:VALARM",
+        "END:VEVENT");
+      count++;
+    });
+    L.push("END:VCALENDAR");
+    return { text: L.map(icsFold).join("\r\n") + "\r\n", count: count };
+  }
+
+  $("ics-btn").addEventListener("click", function () {
+    var out = buildICS();
+    if (!out.count) { setRemindNote("Add a reminder or a goal first, then download your calendar file."); return; }
+    var blob = new Blob([out.text], { type: "text/calendar;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url; link.download = "tempo-reminders.ics";
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+    setRemindNote("Downloaded " + out.count + (out.count === 1 ? " item" : " items") + ". Open the file to add them to your calendar. Daily reminders repeat every day and deadlines alert you the day before and on the day. Download again after you change your list.");
+  });
+
+  // ---------- install as an app ----------
+  function isStandalone() {
+    return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  }
+  function updateInstallUI() {
+    $("install-row").hidden = isStandalone();
+    $("install-btn").hidden = !deferredInstall;
+  }
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); deferredInstall = e; updateInstallUI(); });
+  window.addEventListener("appinstalled", function () { deferredInstall = null; updateInstallUI(); });
+  $("install-btn").addEventListener("click", function () {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    deferredInstall.userChoice.then(function () { deferredInstall = null; updateInstallUI(); });
+  });
+
+  function registerSW() {
+    if (!("serviceWorker" in navigator)) return;
+    if (location.protocol !== "https:" && location.hostname !== "localhost") return;
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  }
+
+  document.getElementById("act-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var t = document.getElementById("act-title"), tm = document.getElementById("act-time");
+    var v = t.value.trim(); if (!v || !tm.value) return;
+    state.acts.push({ id: uid(), title: v, time: tm.value, done: null });
+    t.value = ""; save(); render(); t.focus();
+  });
+
+  var due = document.getElementById("goal-due");
+  var todayKey = dkey(new Date());
+  due.min = todayKey;
+  document.querySelectorAll(".chip").forEach(function (c) {
+    c.addEventListener("click", function () {
+      due.value = dkey(new Date(Date.now() + (+c.getAttribute("data-days")) * DAY));
+    });
+  });
+  document.getElementById("goal-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var t = document.getElementById("goal-title");
+    var v = t.value.trim(); if (!v || !due.value) return;
+    state.goals.push({ id: uid(), title: v, due: endOfDay(due.value), created: Date.now(), done: false, steps: [] });
+    t.value = ""; due.value = ""; save(); render(); t.focus();
+  });
+
+  render();
+  checkNotify(new Date());
+  updateNotifyUI();
+  updateInstallUI();
+  registerSW();
+  initSync().then(renderNote);
+
+  function tick() {
+    var now = new Date();
+    checkNotify(now);
+    if (!typing()) render();
+  }
+  setInterval(tick, 30000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) tick(); });
+})();
+</script>
+</body>
+</html>
